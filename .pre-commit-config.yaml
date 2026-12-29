@@ -1,0 +1,33 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-merge-conflict
+  - repo: https://github.com/biomejs/pre-commit
+    rev: v2.6.12
+    hooks:
+      - id: biome-format
+        # Xcode rewrites asset catalogs in its own JSON style.
+        exclude: \.xcassets/
+  - repo: local
+    hooks:
+      - id: swift-format
+        name: swift-format
+        language: system
+        entry: xcrun swift-format format --in-place --parallel
+        types: [swift]
+        require_serial: true
+      - id: swift-format-lint
+        name: swift-format-lint
+        language: system
+        entry: xcrun swift-format lint --strict --parallel
+        types: [swift]
+        require_serial: true
+      - id: test
+        name: test
+        language: system
+        entry: xcodebuild test -quiet -project Template.xcodeproj -scheme Template -destination platform=macOS
+        pass_filenames: false
+        always_run: true

@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Check name required by the "Main" ruleset. No matrix: GitHub appends
+    # matrix values to the name (e.g. "ci (27.3)"), which breaks the requirement.
+    name: ci
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+      - name: Run pre-commit hook
+        run: |
+          uvx pre-commit run -a
+      - name: Build for iPhone and iPad
+        run: |
+          xcodebuild build -quiet -project Template.xcodeproj -scheme Template -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
