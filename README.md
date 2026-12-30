@@ -8,6 +8,7 @@ A SwiftUI app template for iPhone, iPad and Mac with modern tooling.
 - 🔒 Swift 6 language mode with approachable concurrency
 - 🧹 Code quality tools (swift-format, pre-commit, warnings as errors)
 - 🧪 Testing with Swift Testing
+- 🚀 Automatic versions, release notes and TestFlight uploads with semantic-release
 
 ## Quick Start
 
@@ -75,6 +76,40 @@ Pre-commit hooks will automatically run on every commit to ensure code quality. 
 pre-commit run --all-files
 ```
 
+## Releases
+
+Every merge to `main` can ship itself: after the checks pass, [semantic-release](https://semantic-release.gitbook.io) picks the next version from the commit messages, tags it and publishes its notes on GitHub. CI then uploads the iPhone and iPad app to App Store Connect, where it appears in TestFlight. The Mac app is not uploaded.
+
+| Commit message                          | Version        |
+| --------------------------------------- | -------------- |
+| `fix:` or `perf:`                       | 0.1.0 to 0.1.1 |
+| `feat:`                                 | 0.1.0 to 0.2.0 |
+| Contains `BREAKING CHANGE:`             | 0.1.0 to 1.0.0 |
+| Anything else, such as `docs:` or `ci:` | No release     |
+
+Save the first `BREAKING CHANGE:` for your App Store launch.
+
+### Turn releases on
+
+Releases stay off until you set `APP_STORE_CONNECT_KEY_ID` in the last step. You need a paid Apple Developer account and an app icon.
+
+1. Replace `YOUR_TEAM_ID` in `ExportOptions.plist` with your team ID
+2. [Register your bundle identifier](https://developer.apple.com/account/resources/identifiers/list), then create the app in [App Store Connect](https://appstoreconnect.apple.com/apps)
+3. If your app uses encryption beyond what Apple's systems provide, change `ITSAppUsesNonExemptEncryption` in the build settings, which answers Apple's export question with no
+4. Mark the first commit as version 0.0.0, so that your first release is 0.1.0 and not 1.0.0:
+
+   ```bash
+   git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD)"
+   git push origin v0.0.0
+   ```
+5. In App Store Connect, under **Users and Access > Integrations**, create a team key with the **Admin** role, which signing on CI needs. Download it and add it to your repository:
+
+   ```bash
+   gh secret set APP_STORE_CONNECT_PRIVATE_KEY < AuthKey_YOUR_KEY_ID.p8
+   gh variable set APP_STORE_CONNECT_ISSUER_ID --body YOUR_ISSUER_ID
+   gh variable set APP_STORE_CONNECT_KEY_ID --body YOUR_KEY_ID
+   ```
+
 ## Project Structure
 
 ```
@@ -82,6 +117,8 @@ swift-template/
 ├── Template/                # App code and assets
 ├── TemplateTests/           # Test files
 ├── Template.xcodeproj/      # Xcode project
+├── ExportOptions.plist      # How CI signs and uploads the app
+├── .releaserc.json          # What semantic-release does
 ├── .swift-format            # Formatter and linter rules
 ├── .pre-commit-config.yaml  # Pre-commit hooks
 └── README.md                # This file
