@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
 jobs:
   build:
     # Check name required by the "Main" ruleset. No matrix: GitHub appends
@@ -16,8 +19,6 @@ jobs:
     name: ci
     runs-on: xcode-27
     timeout-minutes: 20
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 
     steps:
       - uses: actions/checkout@v7
@@ -31,3 +32,59 @@ jobs:
       - name: Build for iPhone and iPad
         run: |
           xcodebuild build -quiet -project Template.xcodeproj -scheme Template -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
+
+  version:
+    # Off until the App Store Connect key is set up, as in the template itself.
+    if: github.event_name == 'push' && vars.APP_STORE_CONNECT_KEY_ID != ''
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Tag the version and publish its notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npx --yes semantic-release@26.0.3
+      # Empty when no commit since the last version calls for a new one.
+      - id: tag
+        run: echo "tag=$(git tag --points-at HEAD 'v*')" >> "$GITHUB_OUTPUT"
+
+  release:
+    if: needs.version.outputs.tag != ''
+    needs: version
+    runs-on: xcode-27
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+      # Left unsigned: signing here would create a new development certificate on
+      # every run. The upload step signs for distribution.
+      - name: Archive for iPhone and iPad
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          xcodebuild archive -quiet -project Template.xcodeproj -scheme Template -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/Template.xcarchive" \
+            MARKETING_VERSION="${TAG#v}" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
+      - name: Sign and upload to App Store Connect
+        env:
+          KEY_ID: ${{ vars.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ vars.APP_STORE_CONNECT_ISSUER_ID }}
+          PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s' "$PRIVATE_KEY" > "$key")
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Template.xcarchive" -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist ExportOptions.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
